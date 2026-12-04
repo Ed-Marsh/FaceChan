@@ -24,3 +24,33 @@ frontend/node_modules/
 frontend/dist/
 frontend/.env.local
 frontend/.env.production
+
+# Environment variants (keep the example template)
+.env.*
+!.env.example
+
+# Local helper scripts
+activate.bat
+activate.ps1
+
+# Databases / dumps / backups
+*.sqlite3
+*.sql
+*.bak
+
+# Logs
+*.log
+
+# Test / coverage / task-queue artefacts
+.pytest_cache/
+.coverage
+htmlcov/
+celerybeat-schedule*
+
+# Editors / IDEs
+.idea/
+.vscode/
+
+# Local AI tooling output
+.claude/
+graphify-out/
