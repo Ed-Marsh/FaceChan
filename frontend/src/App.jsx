@@ -6,6 +6,8 @@ import { NotificationProvider } from './context/NotificationContext'
 import { ThemeProvider } from './context/ThemeContext'
 import Navbar from './components/Navbar'
 import SiteFooter from './components/SiteFooter'
+import AgeVerificationBanner from './components/AgeVerificationBanner'
+import VerifyAge from './pages/VerifyAge'
 import Feed from './pages/Feed'
 import Boards from './pages/Boards'
 import BoardDetail from './pages/BoardDetail'
@@ -51,6 +53,7 @@ export default function App() {
           <NotificationProvider>
           <Navbar />
           <main className="main-content">
+            <AgeVerificationBanner />
             <Routes>
               <Route path="/" element={<Feed />} />
               <Route path="/feed" element={<Feed />} />
@@ -61,6 +64,7 @@ export default function App() {
               <Route path="/c/:slug" element={<CommunityDetail />} />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
+              <Route path="/verify-age" element={<VerifyAge />} />
               <Route path="/profile" element={<Profile />} />
               <Route path="/user/:username" element={<PublicProfile />} />
               <Route path="/transparency" element={<Transparency />} />

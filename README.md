@@ -97,6 +97,7 @@ docker compose exec web python manage.py grant_admin <username>
 - **Community prune days** (default 30, 0 = disabled)
 - **Registration** open/closed
 - **Enable communities** — hide the communities feature entirely for blog-style deployments
+- **Optional age restriction** — off by default; with your own Didit account, accounts must pass an age check before taking part, and the age limit is whatever your Didit workflow enforces (see [COMPLIANCE.md](COMPLIANCE.md))
 - **NSFW** board toggle — NSFW boards are hidden from all logged-out users; login and age confirmation both required to see or access them
 - **Image / video upload** limits
 - **Allow avatars** — off by default; `max_avatar_size_kb` caps upload size (default 512KB)

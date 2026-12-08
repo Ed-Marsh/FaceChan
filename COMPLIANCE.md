@@ -95,12 +95,63 @@ ON:
 | `enable_content_reporting` | on | Report control on threads/posts → moderation queue |
 | `require_age_confirmation` | on | Age confirmation at registration |
 | `minimum_age` | 18 | Minimum age users confirm |
+| `require_age_verification` | **off** | Third-party age check (Didit) before an account can take part — see below |
 | `block_nsfw_without_age_gate` | on | NSFW boards require login **and** age confirmation — hidden from all logged-out users regardless of any prior age confirmation |
 | `publish_transparency_info` | on | Public transparency page (jurisdiction, contact, reporting routes) |
 | `moderation_contact` | — | Public contact for reports / legal enquiries |
 
 An operator outside the UK/EU may legitimately turn some of these off if their law
 does not require them. That is their decision and their responsibility.
+
+### Age restriction with Didit (optional, off by default)
+
+Some countries restrict social media by age, and they do not agree on the age.
+FaceChan therefore has no age built in for this: you switch the check on, and
+**your Didit workflow decides who passes**. It is your responsibility to make
+that workflow match the law that applies to you.
+
+This is separate from the registration tickbox and the NSFW gate, which are
+self-declared and do not satisfy a rule that demands real age assurance.
+
+**Setup**
+
+1. Create a Didit account and an age verification workflow with the minimum age
+   (and any ID-document fallback) you need. Didit charges you per check.
+2. Add a webhook destination pointing at
+   `https://yourdomain/api/age-verification/webhook/`.
+3. Set `DIDIT_API_KEY`, `DIDIT_WORKFLOW_ID`, `DIDIT_WEBHOOK_SECRET` (the
+   destination's secret) and, if different from `FEDERATION_BASE_URL`,
+   `SITE_URL`. One of those two must be set. Restart.
+4. Try it with a Didit sandbox key first.
+5. Switch on **Admin → Site Settings → Safety & Compliance → Require age
+   verification**. It cannot be switched on until the three Didit values are set.
+
+**What it does when on**
+
+- Accounts that have not passed, existing ones included, cannot post, reply,
+  react, join communities, change their profile or use private messages.
+- They can still read public boards, report and delete content, leave
+  conversations and communities, and change their password. In private messages
+  they can report a message or delete their own, but not read. Logged-out
+  reading is unaffected.
+- Superusers are exempt. Other staff are not.
+- A declined user cannot retry. Reset them under **Admin → Age verifications**.
+- Approving someone there is final: later updates from Didit for their old check
+  are ignored.
+- A user can start the check at most 10 times an hour.
+- Approvals do not expire. If you tighten your workflow, select all there and
+  reset.
+- Remote (federated) authors are not checked.
+- If Didit cannot reach your webhook (an onion or local instance), FaceChan asks
+  Didit for the result instead, so it can take a couple of minutes to appear.
+
+**Privacy**
+
+FaceChan stores only the result, the Didit session id and timestamps. Photos,
+documents and dates of birth are held by Didit under your account, so set
+Didit's data retention period and cover Didit in your privacy notice. Users are
+sent to Didit's clearnet site; on an onion instance, consider what that does to
+your users' anonymity before switching this on.
 
 **NSFW boards — what the gating actually does:**
 

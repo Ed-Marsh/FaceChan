@@ -17,6 +17,10 @@ api.interceptors.request.use(config => {
 api.interceptors.response.use(
   response => response,
   error => {
+    // Lets AgeVerificationBanner appear when any request is refused for it.
+    if (error.response?.data?.age_verification_required) {
+      window.dispatchEvent(new Event('age-verification-required'))
+    }
     if (error.response?.status === 401) {
       localStorage.removeItem('token')
       localStorage.removeItem('user')

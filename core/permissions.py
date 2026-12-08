@@ -132,7 +132,7 @@ def can_moderate(user, content, capability):
     return False
 
 
-def can_access_private_thread(user, thread):
+def can_access_private_thread(user, thread, *, allow_unverified=False):
     """
     Gate for private-message threads (Thread.is_private_message=True).
 
@@ -150,10 +150,18 @@ def can_access_private_thread(user, thread):
     Returns True unconditionally for non-private threads, so callers can
     use this as a blanket check without branching on is_private_message
     themselves.
+
+    `allow_unverified` skips the age restriction, for the safety actions that
+    stay open to unverified accounts. Never set it for reading or posting.
     """
     if not thread.is_private_message:
         return True
     if not user or not user.is_authenticated:
+        return False
+    # Private messages are also readable via the thread-posts endpoint, so the
+    # age restriction has to apply here as well as at /api/conversations/.
+    from .age_verification import is_restricted
+    if not allow_unverified and is_restricted(user):
         return False
     if thread.participants.filter(pk=user.pk).exists():
         return True

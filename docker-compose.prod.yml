@@ -35,6 +35,10 @@ services:
       - media_data:/app/media
       - static_data:/app/staticfiles
     environment:
+      DIDIT_API_KEY: ${DIDIT_API_KEY:-}
+      DIDIT_WORKFLOW_ID: ${DIDIT_WORKFLOW_ID:-}
+      DIDIT_WEBHOOK_SECRET: ${DIDIT_WEBHOOK_SECRET:-}
+      SITE_URL: ${SITE_URL:-}
       DEBUG: "False"
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
       DATABASE_URL: postgres://${POSTGRES_USER:-facechan}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-facechan}

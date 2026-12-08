@@ -20,6 +20,7 @@ from .serializers import (
 from .image_utils import process_image, process_avatar, compute_perceptual_hash, generate_thumbnail
 from .video_utils import process_video, extract_video_thumbnail, compute_video_perceptual_hash
 from .csam_detection import scan_image, report_match
+from .age_verification import is_restricted
 from .permissions import (
     can_moderate, hide_content, unhide_content,
     quarantine_content, restore_from_quarantine, purge_content, can_purge_content,
@@ -76,6 +77,24 @@ def _create_report(request, *, thread=None, post=None):
         details=request.data.get('details', '')[:1000],
     )
     return Response(ReportSerializer(report).data, status=201)
+
+
+def _toggle_reaction(request, **target):
+    """
+    Add, change or remove the user's reaction on one thread or post. The emoji
+    is checked first: model choices are not enforced on create(), and a bad
+    value must not cost the user the reaction they already have.
+    """
+    emoji = request.data.get('emoji') if isinstance(request.data, dict) else None
+    if emoji not in [choice for choice, _ in Reaction.EMOJI_CHOICES]:
+        return Response({'error': 'Unknown reaction.'}, status=400)
+    existing = Reaction.objects.filter(user=request.user, **target)
+    if existing.filter(emoji=emoji).exists():
+        existing.delete()
+        return Response({'action': 'removed'})
+    existing.delete()
+    Reaction.objects.create(user=request.user, emoji=emoji, **target)
+    return Response({'action': 'added'})
 
 
 def _require(allowed, message):
@@ -953,15 +972,7 @@ class ThreadViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Retri
 
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated])
     def react(self, request, pk=None):
-        thread = self.get_object()
-        emoji = request.data.get('emoji')
-        existing = Reaction.objects.filter(user=request.user, thread=thread)
-        if existing.filter(emoji=emoji).exists():
-            existing.delete()
-            return Response({'action': 'removed'})
-        existing.delete()
-        Reaction.objects.create(user=request.user, thread=thread, emoji=emoji)
-        return Response({'action': 'added'})
+        return _toggle_reaction(request, thread=self.get_object())
 
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated])
     def report(self, request, pk=None):
@@ -1079,10 +1090,15 @@ class PostViewSet(viewsets.ModelViewSet):
             thread = Thread.objects.get(pk=thread_pk)
         except Thread.DoesNotExist:
             return qs.none()
-        if not can_access_private_thread(self.request.user, thread):
+        # Unverified accounts may still report messages and delete their own.
+        safety_action = self.action in ('report', 'destroy')
+        if not can_access_private_thread(self.request.user, thread, allow_unverified=safety_action):
             return qs.none()
         if not can_view_thread(self.request.user, thread):
             return qs.none()
+        if (self.action == 'destroy' and thread.is_private_message
+                and is_restricted(self.request.user)):
+            qs = qs.filter(author=self.request.user)
 
         return _exclude_hidden_and_quarantined(qs, self.request.user)
 
@@ -1298,15 +1314,7 @@ class PostViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated])
     def react(self, request, thread_pk=None, pk=None):
-        post = self.get_object()
-        emoji = request.data.get('emoji')
-        existing = Reaction.objects.filter(user=request.user, post=post)
-        if existing.filter(emoji=emoji).exists():
-            existing.delete()
-            return Response({'action': 'removed'})
-        existing.delete()
-        Reaction.objects.create(user=request.user, post=post, emoji=emoji)
-        return Response({'action': 'added'})
+        return _toggle_reaction(request, post=self.get_object())
 
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated])
     def report(self, request, thread_pk=None, pk=None):
