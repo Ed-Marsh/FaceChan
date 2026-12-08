@@ -25,7 +25,7 @@ MIT licensed. Fork it. Run it. Make it yours.
 - **Markdown rendering** — markdown-it based, configurable per board: full CommonMark (headings, lists, code, blockquotes, links, quote-links) on markdown-enabled boards; a minimal mode (greentext, quote-links, line breaks) everywhere else; DOMPurify sanitisation; thread card preview strips markdown to plain text
 - **Hyperlink control** — per-board and global toggle to allow or disallow `http/https` URLs in thread titles, bodies, and replies; off by default; bare domain names always permitted; blocked at write time with a clear error
 - **Site pages** — operator-authored Rules, FAQ, and custom pages in markdown; managed via Mod → Pages UI; links appear automatically in the site footer; `can_manage_pages` role flag controls who can edit
-- **Site footer** — dynamic links to all published footer pages plus Transparency; scroll-to-footer button in navbar; MIT licence and no-tracking notice
+- **Site footer** — dynamic links to all published footer pages plus Transparency; scroll-to-footer button in navbar; MIT licence and no-third-party-trackers notice
 - **Post editing** — operator toggle; applies to replies and thread OPs alike; configurable time window (default 90s); live countdown timer restarts on keystroke; edited badge on modified posts
 - **Real-time notifications** — WebSocket push via Django Channels; bell updates instantly on new replies to watched threads; automatic fallback to 60s polling for Tor users or degraded connections
 - **Real-time board updates** — federated threads pushed to board views instantly via board-scoped WebSocket channel
