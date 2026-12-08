@@ -11,6 +11,7 @@ const DEFAULT_SETTINGS = {
   enable_nsfw_boards: true,
   enable_content_reporting: true,
   require_age_confirmation: true,
+  require_age_verification: false,
   block_nsfw_without_age_gate: true,
   minimum_age: 18,
   publish_transparency_info: true,
