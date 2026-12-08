@@ -141,7 +141,8 @@ DIDIT_API_KEY = config("DIDIT_API_KEY", default="")
 DIDIT_WORKFLOW_ID = config("DIDIT_WORKFLOW_ID", default="")
 DIDIT_WEBHOOK_SECRET = config("DIDIT_WEBHOOK_SECRET", default="")
 # Public address of the web app, where Didit sends users back to.
-SITE_URL = (config("SITE_URL", default="") or FEDERATION_BASE_URL).rstrip("/")
+# Not FEDERATION_BASE_URL itself: its localhost default is no use to a visitor.
+SITE_URL = (config("SITE_URL", default="") or config("FEDERATION_BASE_URL", default="")).rstrip("/")
 
 # ── mCaptcha (optional) ───────────────────────────────────────────────────────
 # Self-hosted proof-of-work captcha. Set both vars to enable.

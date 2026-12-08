@@ -22,6 +22,11 @@ from .age_verification import is_restricted
 # Private messages are closed to unverified accounts, reading included.
 _CLOSED_PREFIX = '/api/conversations/'
 
+# Walking away is always allowed, including from private conversations.
+_LEAVING = re.compile(
+    r'^/api/(conversations/[^/]+/leave|communities/[^/]+/(leave|leave-and-delete))/$'
+)
+
 # Writes that stay open: signing in, verifying, safety and account upkeep.
 # DELETE is also always allowed.
 _OPEN_WRITES = re.compile(
@@ -46,6 +51,8 @@ class AgeVerificationRequired(APIException):
 
 def _needs_verification(request):
     path = request.path_info
+    if _LEAVING.match(path):
+        return False
     if path.startswith(_CLOSED_PREFIX):
         return True
     if request.method in SAFE_METHODS or request.method == 'DELETE':

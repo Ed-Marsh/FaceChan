@@ -20,6 +20,7 @@ from .serializers import (
 from .image_utils import process_image, process_avatar, compute_perceptual_hash, generate_thumbnail
 from .video_utils import process_video, extract_video_thumbnail, compute_video_perceptual_hash
 from .csam_detection import scan_image, report_match
+from .age_verification import is_restricted
 from .permissions import (
     can_moderate, hide_content, unhide_content,
     quarantine_content, restore_from_quarantine, purge_content, can_purge_content,
@@ -82,7 +83,7 @@ def _toggle_reaction(request, **target):
     is checked first: model choices are not enforced on create(), and a bad
     value must not cost the user the reaction they already have.
     """
-    emoji = request.data.get('emoji')
+    emoji = request.data.get('emoji') if isinstance(request.data, dict) else None
     if emoji not in [choice for choice, _ in Reaction.EMOJI_CHOICES]:
         return Response({'error': 'Unknown reaction.'}, status=400)
     existing = Reaction.objects.filter(user=request.user, **target)
@@ -1057,8 +1058,13 @@ class PostViewSet(viewsets.ModelViewSet):
             thread = Thread.objects.only('id', 'is_private_message').get(pk=thread_pk)
         except Thread.DoesNotExist:
             return qs.none()
-        if not can_access_private_thread(self.request.user, thread):
+        # Unverified accounts may still report messages and delete their own.
+        safety_action = self.action in ('report', 'destroy')
+        if not can_access_private_thread(self.request.user, thread, allow_unverified=safety_action):
             return qs.none()
+        if (self.action == 'destroy' and thread.is_private_message
+                and is_restricted(self.request.user)):
+            qs = qs.filter(author=self.request.user)
 
         return _exclude_hidden_and_quarantined(qs, self.request.user)
 

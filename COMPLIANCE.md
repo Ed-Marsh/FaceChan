@@ -121,7 +121,7 @@ self-declared and do not satisfy a rule that demands real age assurance.
    `https://yourdomain/api/age-verification/webhook/`.
 3. Set `DIDIT_API_KEY`, `DIDIT_WORKFLOW_ID`, `DIDIT_WEBHOOK_SECRET` (the
    destination's secret) and, if different from `FEDERATION_BASE_URL`,
-   `SITE_URL`. Restart.
+   `SITE_URL`. One of those two must be set. Restart.
 4. Try it with a Didit sandbox key first.
 5. Switch on **Admin → Site Settings → Safety & Compliance → Require age
    verification**. It cannot be switched on until the three Didit values are set.
@@ -130,10 +130,15 @@ self-declared and do not satisfy a rule that demands real age assurance.
 
 - Accounts that have not passed, existing ones included, cannot post, reply,
   react, join communities, change their profile or use private messages.
-- They can still read public boards, report and delete content, and change
-  their password. Logged-out reading is unaffected.
+- They can still read public boards, report and delete content, leave
+  conversations and communities, and change their password. In private messages
+  they can report a message or delete their own, but not read. Logged-out
+  reading is unaffected.
 - Superusers are exempt. Other staff are not.
 - A declined user cannot retry. Reset them under **Admin → Age verifications**.
+- Approving someone there is final: later updates from Didit for their old check
+  are ignored.
+- A user can start the check at most 10 times an hour.
 - Approvals do not expire. If you tighten your workflow, select all there and
   reset.
 - Remote (federated) authors are not checked.

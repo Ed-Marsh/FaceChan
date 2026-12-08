@@ -10,6 +10,7 @@ from django.conf import settings
 from django.utils import timezone
 from rest_framework import permissions
 from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
 from . import didit_client
@@ -50,18 +51,32 @@ class AgeVerificationStatusView(APIView):
         })
 
 
+class StartThrottle(UserRateThrottle):
+    # Each start makes calls to Didit that hold a web worker.
+    scope = 'age-verification-start'
+    rate = '10/hour'
+
+
 class AgeVerificationStartView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [StartThrottle]
 
     def post(self, request):
         if not SiteSettings.get().require_age_verification:
             return Response({'error': 'This site does not use age verification.'}, status=404)
         record, _ = AgeVerification.objects.get_or_create(user=request.user)
-        # A declined user cannot retry (each session costs the operator money);
-        # staff can reset the record in admin.
-        if record.status in (AgeVerification.Status.APPROVED, AgeVerification.Status.DECLINED):
-            return Response({'status': record.status})
         try:
+            # Didit reuses an unfinished session but replaces one it is reviewing,
+            # and a replaced session's result is ignored. So look first.
+            if record.status == AgeVerification.Status.PENDING and record.session_id:
+                didit_status = didit_client.get_decision(record.session_id).get('status', '')
+                if didit_status == 'In Review':
+                    return Response({'status': record.status, 'in_review': True})
+                apply_status(record, didit_status)
+            # A declined user cannot retry (each completed check costs the
+            # operator money); staff can reset the record in admin.
+            if record.status in (AgeVerification.Status.APPROVED, AgeVerification.Status.DECLINED):
+                return Response({'status': record.status})
             session_id, url = didit_client.create_session(
                 request.user.pk, f'{settings.SITE_URL}/verify-age')
         except didit_client.DiditError as error:

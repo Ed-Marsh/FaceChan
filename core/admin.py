@@ -462,8 +462,10 @@ class AgeVerificationAdmin(admin.ModelAdmin):
 
     @admin.action(description='Approve selected', permissions=['change'])
     def approve(self, request, queryset):
+        # Dropping the session id stops Didit overruling this decision later.
         now = timezone.now()
-        count = queryset.update(status=AgeVerification.Status.APPROVED, verified_at=now, updated_at=now)
+        count = queryset.update(status=AgeVerification.Status.APPROVED, session_id='',
+                                verified_at=now, updated_at=now)
         self.message_user(request, f'Approved {count}.')
 
     @admin.action(description='Reset selected (must verify again)', permissions=['change'])

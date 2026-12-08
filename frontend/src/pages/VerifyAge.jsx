@@ -20,6 +20,7 @@ export default function VerifyAge() {
   const [error, setError] = useState('')
   const [starting, setStarting] = useState(false)
   const [timedOut, setTimedOut] = useState(false)
+  const [inReview, setInReview] = useState(false)
   const [pollRun, setPollRun] = useState(0)
 
   const refresh = useCallback(async () => {
@@ -37,6 +38,13 @@ export default function VerifyAge() {
     if (user) refresh()
   }, [user?.username, refresh])
 
+  // Coming Back from Didit can restore this page as it was left, mid-redirect.
+  useEffect(() => {
+    const restored = (event) => { if (event.persisted) setStarting(false) }
+    window.addEventListener('pageshow', restored)
+    return () => window.removeEventListener('pageshow', restored)
+  }, [])
+
   useEffect(() => {
     if (state?.status !== 'pending') return undefined
     setTimedOut(false)
@@ -52,7 +60,8 @@ export default function VerifyAge() {
     return () => clearInterval(timer)
   }, [state?.status, pollRun, refresh])
 
-  // Also resumes an unfinished check: Didit returns the same session.
+  // Also resumes an unfinished check: Didit returns the same session. One under
+  // review cannot be resumed, so the server says so instead.
   const start = async () => {
     setStarting(true)
     setError('')
@@ -62,6 +71,7 @@ export default function VerifyAge() {
         window.location.href = data.verification_url
         return
       }
+      setInReview(Boolean(data.in_review))
       await refresh()
     } catch (err) {
       setError(err.response?.data?.error || 'Could not start the age check. Please try again.')
@@ -105,12 +115,15 @@ export default function VerifyAge() {
         </p>
         {pending && (
           <p className="muted">
-            {timedOut ? 'Still waiting for a result.' : 'Waiting for your result…'}
+            {inReview ? 'Your check is being reviewed. There is nothing more to do for now.'
+              : timedOut ? 'Still waiting for a result.' : 'Waiting for your result…'}
           </p>
         )}
-        <button className="btn-primary full-width" onClick={start} disabled={starting}>
-          {starting ? 'Opening Didit…' : pending ? 'Continue the check' : 'Verify your age'}
-        </button>
+        {!(pending && inReview) && (
+          <button className="btn-primary full-width" onClick={start} disabled={starting}>
+            {starting ? 'Opening Didit…' : pending ? 'Continue the check' : 'Verify your age'}
+          </button>
+        )}
         {pending && timedOut && (
           <button className="btn-ghost full-width" onClick={checkAgain}>Check again</button>
         )}

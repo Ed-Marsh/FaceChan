@@ -61,8 +61,10 @@ for their instance without FaceChan having any opinion about the age itself.
 - `GET /api/age-verification/status/`: current status. A `pending` record more
   than two minutes old is re-checked with Didit, at most once per two minutes.
 - `POST /api/age-verification/start/`: creates a session and returns Didit's URL.
-  Does nothing for `approved` or `declined`. `vendor_data` is the user id; the
-  return URL is built on the server from `SITE_URL`.
+  Does nothing for `approved` or `declined`. A `pending` session is looked up
+  first, and one `In Review` is not replaced. Limited to 10 an hour per user.
+  `vendor_data` is the user id; the return URL is built on the server from
+  `SITE_URL`.
 - `POST /api/age-verification/webhook/`: public, signature-checked. Verifies
   `X-Signature-V2` over canonical JSON (sorted keys, compact, Unicode kept,
   whole floats as integers) and rejects timestamps more than 300 seconds out, per
@@ -83,7 +85,8 @@ endpoints are covered without remembering to add a check.
   `/api/conversations/`, reading included.
 - **Allowed:** all other reads; register and login; the age-verification
   endpoints; reporting content; deleting; password change; the NSFW
-  confirmation; marking a thread seen.
+  confirmation; marking a thread seen; leaving conversations and communities.
+  In private messages: reporting a message and deleting their own.
 - The block is a 403 carrying `age_verification_required: true`.
 - Django superusers are exempt so the operator cannot lock themselves out.
 - Existing accounts are treated the same as new ones.

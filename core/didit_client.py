@@ -97,7 +97,11 @@ def verify_webhook(payload, headers):
         raise DiditSignatureError('Timestamp outside the allowed window.')
     canonical = json.dumps(_shorten_floats(payload), sort_keys=True,
                            separators=(',', ':'), ensure_ascii=False)
-    expected = hmac.new(settings.DIDIT_WEBHOOK_SECRET.encode(), canonical.encode(),
+    try:
+        signed = canonical.encode()
+    except UnicodeEncodeError:  # a lone surrogate parses as JSON but is not text
+        raise DiditSignatureError('Payload is not valid text.')
+    expected = hmac.new(settings.DIDIT_WEBHOOK_SECRET.encode(), signed,
                         hashlib.sha256).hexdigest()
     # Compare as bytes: compare_digest raises on non-ASCII str.
     if not hmac.compare_digest(headers.get('X-Signature-V2', '').encode(), expected.encode()):
