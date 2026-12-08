@@ -139,6 +139,10 @@ Irreversible. The row is actually deleted. This is the only point in the system
 where content genuinely disappears, and it requires the highest level of authority
 on the instance to invoke.
 
+**Authors** can permanently delete their own threads and posts (deleting a thread
+removes the replies under it), but not if that would destroy a quarantined reply.
+Nobody else below the purge tier can permanently delete another person's content.
+
 **What this is and isn't.** This tiering is architecture, not a retention policy.
 FaceChan does not impose a minimum or maximum retention period on quarantined
 content, does not automatically notify any authority when something is quarantined
