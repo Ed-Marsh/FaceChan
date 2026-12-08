@@ -276,6 +276,15 @@ def handle_create_reply(activity, obj, remote_instance, log_entry):
 
 
 def _resolve_parent_thread(in_reply_to):
+    """The local thread a remote reply may be added to, or None."""
+    thread = _find_thread(in_reply_to)
+    # Private community threads take no replies from other servers.
+    if thread and thread.community and thread.community.is_private:
+        return None
+    return thread
+
+
+def _find_thread(in_reply_to):
     """
     Resolve an inReplyTo URL to a local Thread.
 

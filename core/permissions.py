@@ -166,6 +166,55 @@ def can_access_private_thread(user, thread):
     return False
 
 
+def _closed_community(thread):
+    """The private community a thread belongs to, or None."""
+    community = thread.community
+    return community if community and community.is_private else None
+
+
+def is_community_outsider(user, thread):
+    """True if the thread is in a private community this user is not a member of."""
+    community = _closed_community(thread)
+    if community is None:
+        return False
+    return not (user.is_authenticated and community.members.filter(pk=user.pk).exists())
+
+
+def can_view_thread(user, thread):
+    """
+    Whether a thread, and so the replies under it, is visible to this user.
+    Private messages have their own gate: can_access_private_thread().
+    """
+    if is_community_outsider(user, thread):
+        return False
+    if thread.is_quarantined:
+        role = getattr(user, 'role', None)
+        return bool(user.is_authenticated and role and role.is_admin_tier)
+    if thread.is_hidden:
+        return user.is_authenticated and (
+            thread.author_id == user.pk or can_moderate(user, thread, 'can_hide'))
+    return True
+
+
+def community_audience_q(user, prefix=''):
+    """
+    Filter for querysets: threads outside private communities, plus those in the
+    ones this user belongs to. `prefix` reaches the thread, e.g. 'thread__'.
+    """
+    from django.db.models import Q
+    from .models import Community
+    q = Q(**{f'{prefix}community__isnull': True}) | Q(**{f'{prefix}community__is_private': False})
+    if user.is_authenticated:
+        q |= Q(**{f'{prefix}community__in': Community.objects.filter(members=user)})
+    return q
+
+
+def watchers_who_can_read(thread, watches):
+    """Drop notification watchers who are no longer in the private community."""
+    community = _closed_community(thread)
+    return watches if community is None else watches.filter(user__in=community.members.all())
+
+
 def can_purge_content(user):
     """
     Purge is irreversible, so it's hard-gated to admin-tier in code, not

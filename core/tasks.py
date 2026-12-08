@@ -58,7 +58,8 @@ def prune_inactive_communities(self):
         count, settings.community_prune_days, ', '.join(names)
     )
 
-    # CASCADE on Community → Thread → Post means this deletes everything.
+    # Private communities' threads are deleted with them (core/signals.py);
+    # public ones stay on their board, no longer attached to a community.
     stale.delete()
 
     logger.warning('Community pruning: deleted %d communities.', count)

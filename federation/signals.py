@@ -51,6 +51,9 @@ def on_thread_created(sender, instance, created, **kwargs):
     # have an Actor, but this guard doesn't depend on that staying true).
     if instance.is_private_message:
         return
+    # Nor do private community threads: they are for members only.
+    if instance.community and instance.community.is_private:
+        return
 
     from core.models import SiteSettings
     from federation.models import Actor
@@ -100,6 +103,9 @@ def on_post_created(sender, instance, created, **kwargs):
     # Private-message threads never federate — see matching guard in
     # on_thread_created above.
     if instance.thread.is_private_message:
+        return
+    community = instance.thread.community
+    if community and community.is_private:
         return
 
     from core.models import SiteSettings

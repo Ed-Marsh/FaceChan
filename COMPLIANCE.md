@@ -167,6 +167,19 @@ jurisdiction actually requires if law enforcement does come asking.
 
 ---
 
+## Private communities
+
+Threads in a private community are readable and answerable by its members only,
+and are not sent to federated servers. Deleting the community (including by
+inactivity pruning) deletes its threads. A thread holding quarantined content is
+kept, quarantined and hidden, for an admin to decide on; restoring it leaves it
+hidden, and unhiding it would publish it on the board.
+
+Uploaded images and videos are served by address without a membership check, so
+anyone who has been given a file's address can open it.
+
+---
+
 ## Private messages
 
 Private-message conversations reuse `Thread`/`Post` internally, so everything above
