@@ -190,6 +190,10 @@ Irreversible. The row is actually deleted. This is the only point in the system
 where content genuinely disappears, and it requires the highest level of authority
 on the instance to invoke.
 
+**Authors** can permanently delete their own threads and posts (deleting a thread
+removes the replies under it), but not if that would destroy a quarantined reply.
+Nobody else below the purge tier can permanently delete another person's content.
+
 **What this is and isn't.** This tiering is architecture, not a retention policy.
 FaceChan does not impose a minimum or maximum retention period on quarantined
 content, does not automatically notify any authority when something is quarantined
@@ -211,6 +215,19 @@ on it — specifically so that record doesn't depend on the live thread/post sti
 existing later. This is still just a record inside the application database, not a
 preservation or evidence-handling system; it doesn't substitute for whatever your
 jurisdiction actually requires if law enforcement does come asking.
+
+---
+
+## Private communities
+
+Threads in a private community are readable and answerable by its members only,
+and are not sent to federated servers. Deleting the community (including by
+inactivity pruning) deletes its threads. A thread holding quarantined content is
+kept, quarantined and hidden, for an admin to decide on; restoring it leaves it
+hidden, and unhiding it would publish it on the board.
+
+Uploaded images and videos are served by address without a membership check, so
+anyone who has been given a file's address can open it.
 
 ---
 

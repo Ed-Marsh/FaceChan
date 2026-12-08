@@ -1,4 +1,4 @@
-from rest_framework import viewsets, generics, status, permissions
+from rest_framework import viewsets, generics, status, permissions, mixins
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -24,7 +24,9 @@ from .age_verification import is_restricted
 from .permissions import (
     can_moderate, hide_content, unhide_content,
     quarantine_content, restore_from_quarantine, purge_content, can_purge_content,
-    pin_thread, unpin_thread, set_comments_disabled, can_access_private_thread
+    pin_thread, unpin_thread, set_comments_disabled, can_access_private_thread,
+    can_delete_content, can_edit_community, can_delete_community,
+    can_view_thread, is_community_outsider, community_audience_q, watchers_who_can_read
 )
 from django.core.files.base import ContentFile
 from django.utils import timezone
@@ -93,6 +95,12 @@ def _toggle_reaction(request, **target):
     existing.delete()
     Reaction.objects.create(user=request.user, emoji=emoji, **target)
     return Response({'action': 'added'})
+
+
+def _require(allowed, message):
+    if not allowed:
+        from rest_framework.exceptions import PermissionDenied
+        raise PermissionDenied(message)
 
 
 def _check_daily_limit(user, queryset, limit, label):
@@ -430,6 +438,16 @@ class CommunityViewSet(viewsets.ModelViewSet):
             defaults={'role': 'admin'}
         )
 
+    def perform_update(self, serializer):
+        _require(can_edit_community(self.request.user, serializer.instance),
+                 'Only community admins can change this community.')
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        _require(can_delete_community(self.request.user, instance),
+                 'Only the sole admin of this community can delete it.')
+        instance.delete()
+
     @action(detail=True, methods=['post'])
     def join(self, request, slug=None):
         community = self.get_object()
@@ -685,7 +703,15 @@ class InviteJoinView(generics.GenericAPIView):
         })
 
 
-class ThreadViewSet(viewsets.ModelViewSet):
+class ThreadViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.RetrieveModelMixin,
+                    mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    # No UpdateModelMixin: threads change only through `edit`, which applies the
+    # ownership, edit-window and link rules.
+
+    def perform_destroy(self, instance):
+        _require(can_delete_content(self.request.user, instance),
+                 'You cannot delete this thread.')
+        instance.delete()
 
     def get_permissions(self):
         if self.action in ['list', 'retrieve']:
@@ -706,8 +732,8 @@ class ThreadViewSet(viewsets.ModelViewSet):
         user = self.request.user
 
         if community:
-            # Community-scoped — handled by CommunityViewSet.threads
-            qs = qs.filter(community__slug=community)
+            # Community-scoped — private ones only for their members
+            qs = qs.filter(community__slug=community).filter(community_audience_q(user))
         elif board:
             # Board view — show public threads only (no private community threads)
             qs = qs.filter(board__slug=board).filter(
@@ -718,12 +744,15 @@ class ThreadViewSet(viewsets.ModelViewSet):
             search = self.request.query_params.get('search', '').strip()
             if search:
                 qs = qs.filter(Q(title__icontains=search) | Q(body__icontains=search))
-        else:
+        elif self.action == 'list':
             # General — exclude private community threads
             qs = qs.filter(
                 Q(community__isnull=True) |
                 Q(community__is_private=False)
             )
+        else:
+            # Acting on one thread: members may act in their private communities
+            qs = qs.filter(community_audience_q(user))
 
         # NSFW age-gating: exclude NSFW-board threads unless the client has
         # confirmed the gate. A specific ?board= request for an NSFW board
@@ -956,6 +985,9 @@ class ThreadViewSet(viewsets.ModelViewSet):
         except Thread.DoesNotExist:
             from rest_framework.exceptions import NotFound
             raise NotFound('No Thread matches the given query.')
+        if is_community_outsider(request.user, thread):
+            from rest_framework.exceptions import NotFound
+            raise NotFound('No Thread matches the given query.')
         return _create_report(request, thread=thread)
 
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated])
@@ -1055,12 +1087,14 @@ class PostViewSet(viewsets.ModelViewSet):
         # to 404s on retrieve/react/report/edit via get_object() — same
         # not-confirming-existence treatment as hidden/quarantined content.
         try:
-            thread = Thread.objects.only('id', 'is_private_message').get(pk=thread_pk)
+            thread = Thread.objects.get(pk=thread_pk)
         except Thread.DoesNotExist:
             return qs.none()
         # Unverified accounts may still report messages and delete their own.
         safety_action = self.action in ('report', 'destroy')
         if not can_access_private_thread(self.request.user, thread, allow_unverified=safety_action):
+            return qs.none()
+        if not can_view_thread(self.request.user, thread):
             return qs.none()
         if (self.action == 'destroy' and thread.is_private_message
                 and is_restricted(self.request.user)):
@@ -1075,10 +1109,16 @@ class PostViewSet(viewsets.ModelViewSet):
             return bot_check
         return super().create(request, *args, **kwargs)
 
+    def perform_destroy(self, instance):
+        _require(can_delete_content(self.request.user, instance),
+                 'You cannot delete this post.')
+        instance.delete()
+
     def perform_create(self, serializer):
         thread = Thread.objects.select_related('board').get(pk=self.kwargs['thread_pk'])
 
-        if not can_access_private_thread(self.request.user, thread):
+        if not (can_access_private_thread(self.request.user, thread)
+                and can_view_thread(self.request.user, thread)):
             from rest_framework.exceptions import NotFound
             raise NotFound('No Thread matches the given query.')
 
@@ -1248,6 +1288,7 @@ class PostViewSet(viewsets.ModelViewSet):
         ).exclude(
             user=self.request.user
         ).select_related('user')
+        watchers = watchers_who_can_read(thread, watchers)
         FeedItem.objects.bulk_create([
             FeedItem(user=w.user, thread=thread, post=post, reason='thread_reply')
             for w in watchers
@@ -1612,10 +1653,11 @@ class MyProfileView(generics.RetrieveUpdateAPIView):
     def get(self, request, *args, **kwargs):
         user = request.user
 
-        op_threads = Thread.objects.filter(author=user).select_related('board').order_by('-last_reply_at')
-        commented_threads = Thread.objects.filter(
-            posts__author=user
-        ).exclude(author=user).select_related('board').distinct().order_by('-last_reply_at')
+        readable = _exclude_hidden_and_quarantined(
+            Thread.objects.filter(community_audience_q(user)), user
+        ).select_related('board').order_by('-last_reply_at')
+        op_threads = readable.filter(author=user)
+        commented_threads = readable.filter(posts__author=user).exclude(author=user).distinct()
 
         # Memberships with role info
         memberships = Membership.objects.filter(user=user).select_related(
@@ -1902,7 +1944,13 @@ class ThreadWatchView(generics.GenericAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, pk=None):
-        thread = Thread.objects.get(pk=pk)
+        from django.shortcuts import get_object_or_404
+        thread = get_object_or_404(Thread, pk=pk)
+        # Someone who has left a private community can still stop watching.
+        if (is_community_outsider(request.user, thread)
+                and not WatchedThread.objects.filter(user=request.user, thread=thread).exists()):
+            from rest_framework.exceptions import NotFound
+            raise NotFound('No Thread matches the given query.')
         watch, created = WatchedThread.objects.get_or_create(
             user=request.user, thread=thread,
             defaults={'last_seen_reply_count': thread.reply_count}
@@ -1963,7 +2011,8 @@ class WatchedThreadListView(generics.ListAPIView):
         # The unread COUNT below (NotificationUnreadCountView) intentionally
         # keeps summing across everything, DMs included — one bell for both.
         watches = WatchedThread.objects.filter(
-            user=request.user, thread__is_private_message=False
+            community_audience_q(request.user, 'thread__'),
+            user=request.user, thread__is_private_message=False, thread__is_quarantined=False,
         ).select_related('thread', 'thread__board', 'thread__author').order_by('-thread__last_reply_at')
 
         return Response([{
@@ -1988,7 +2037,8 @@ class NotificationUnreadCountView(generics.GenericAPIView):
 
     def get(self, request):
         watches = WatchedThread.objects.filter(
-            user=request.user
+            community_audience_q(request.user, 'thread__'),
+            user=request.user, thread__is_quarantined=False,
         ).select_related('thread')
         total = sum(w.unread_count for w in watches)
         return Response({'unread': total})

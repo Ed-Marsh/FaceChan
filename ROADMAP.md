@@ -99,6 +99,8 @@ Self-hosted Plausible or Umami — no cookies, no fingerprinting, Tor-compatible
 ---
 
 ## ✅ Done
+- **Ownership checks on edit and delete** — only the author (or a purge-capable admin) can delete a thread or post; only community admins (or a site admin) can change a community, and only its sole admin or a site admin can delete it; the plain thread update route is removed in favour of `/edit/`
+- **Private community access** — members only for reading, replying, reacting, reporting, watching, notifications and profile lists; excluded from federation; threads deleted with the community, except those holding quarantined content
 
 - **Markdown parser replaced with markdown-it (full / minimal modes)** — the hand-rolled regex pipeline is gone; rendering now uses markdown-it with two configurations selected by a new per-board `Board.markdown_enabled` setting (migration `0050`, defaults dynamically to `SiteSettings.allow_markdown` at board-creation time): full mode (`default` preset + custom quote-link plugin) for markdown-enabled boards, minimal mode (`zero` preset + greentext + quote-links + line breaks + paragraphs) for the rest. Greentext is deliberately excluded from full mode to preserve CommonMark blockquote semantics. `MarkdownBody.jsx` rewritten around DOMPurify with `ADD_ATTR: ['target']` (DOMPurify strips `target="_blank"` silently even when `rel` is set — caught by live testing)
 - **Thread OP editing (parity with reply editing)** — `Thread` gains `edited_at` and `edit_count`; `PATCH /api/threads/<id>/edit/` on `ThreadViewSet` respecting the existing `allow_post_editing` and `post_edit_window_seconds` site settings; `ThreadDetail.jsx` gets the same edit UI as replies — countdown timer, edited badge
