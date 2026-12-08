@@ -1,4 +1,4 @@
-from rest_framework import viewsets, generics, status, permissions
+from rest_framework import viewsets, generics, status, permissions, mixins
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -23,7 +23,8 @@ from .csam_detection import scan_image, report_match
 from .permissions import (
     can_moderate, hide_content, unhide_content,
     quarantine_content, restore_from_quarantine, purge_content, can_purge_content,
-    pin_thread, unpin_thread, set_comments_disabled, can_access_private_thread
+    pin_thread, unpin_thread, set_comments_disabled, can_access_private_thread,
+    can_delete_content, can_edit_community, can_delete_community
 )
 from django.core.files.base import ContentFile
 from django.utils import timezone
@@ -74,6 +75,12 @@ def _create_report(request, *, thread=None, post=None):
         details=request.data.get('details', '')[:1000],
     )
     return Response(ReportSerializer(report).data, status=201)
+
+
+def _require(allowed, message):
+    if not allowed:
+        from rest_framework.exceptions import PermissionDenied
+        raise PermissionDenied(message)
 
 
 def _check_daily_limit(user, queryset, limit, label):
@@ -411,6 +418,16 @@ class CommunityViewSet(viewsets.ModelViewSet):
             defaults={'role': 'admin'}
         )
 
+    def perform_update(self, serializer):
+        _require(can_edit_community(self.request.user, serializer.instance),
+                 'Only community admins can change this community.')
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        _require(can_delete_community(self.request.user, instance),
+                 'Only the sole admin of this community can delete it.')
+        instance.delete()
+
     @action(detail=True, methods=['post'])
     def join(self, request, slug=None):
         community = self.get_object()
@@ -666,7 +683,15 @@ class InviteJoinView(generics.GenericAPIView):
         })
 
 
-class ThreadViewSet(viewsets.ModelViewSet):
+class ThreadViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.RetrieveModelMixin,
+                    mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    # No UpdateModelMixin: threads change only through `edit`, which applies the
+    # ownership, edit-window and link rules.
+
+    def perform_destroy(self, instance):
+        _require(can_delete_content(self.request.user, instance),
+                 'You cannot delete this thread.')
+        instance.delete()
 
     def get_permissions(self):
         if self.action in ['list', 'retrieve']:
@@ -1058,6 +1083,11 @@ class PostViewSet(viewsets.ModelViewSet):
         if bot_check:
             return bot_check
         return super().create(request, *args, **kwargs)
+
+    def perform_destroy(self, instance):
+        _require(can_delete_content(self.request.user, instance),
+                 'You cannot delete this post.')
+        instance.delete()
 
     def perform_create(self, serializer):
         thread = Thread.objects.select_related('board').get(pk=self.kwargs['thread_pk'])

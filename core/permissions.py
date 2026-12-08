@@ -180,6 +180,56 @@ def can_purge_content(user):
     return bool(role and role.is_admin_tier and role.can_purge)
 
 
+def _holds_quarantined_content(content):
+    """True if deleting this thread or post would cascade to quarantined posts."""
+    from .models import Post
+    if not isinstance(content, Post):
+        return content.posts.filter(is_quarantined=True).exists()
+    parents = [content.pk]
+    while parents:
+        replies = list(Post.objects.filter(parent_id__in=parents).values_list('pk', 'is_quarantined'))
+        if any(quarantined for _, quarantined in replies):
+            return True
+        parents = [pk for pk, _ in replies]
+    return False
+
+
+def can_delete_content(user, content):
+    """
+    Permanent deletion of a Thread or Post. Moderators are deliberately not
+    included: they hide or quarantine, which can be undone. An author may
+    delete their own content, unless that would destroy quarantined replies.
+    """
+    if can_purge_content(user):
+        return True
+    return content.author_id == user.pk and not _holds_quarantined_content(content)
+
+
+def _is_site_admin(user):
+    role = getattr(user, 'role', None)
+    return user.is_superuser or bool(role and role.is_admin_tier)
+
+
+def can_edit_community(user, community):
+    """That community's admins, or a site admin."""
+    from .models import Membership
+    return _is_site_admin(user) or Membership.objects.filter(
+        user=user, community=community, role='admin').exists()
+
+
+def can_delete_community(user, community):
+    """
+    A site admin, or the community's only admin — the same rule as
+    leave-and-delete, so one admin cannot remove it from under the others.
+    """
+    from .models import Membership
+    if _is_site_admin(user):
+        return True
+    admins = list(Membership.objects.filter(community=community, role='admin')
+                  .values_list('user_id', flat=True))
+    return admins == [user.pk]
+
+
 def hide_content(content, *, by_user, reason=''):
     """Mark a Thread or Post hidden, recording who and why."""
     from django.utils import timezone
