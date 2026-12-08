@@ -2,7 +2,7 @@
 
 > *"People want paradise — they shall have it. Terms and conditions apply."*
 
-Self-hostable anonymous imageboard. Run your own instance over Tor or clearnet. No platform, no deplatforming, no advertisers, no data collection.
+Self-hostable anonymous imageboard. Run your own instance over Tor or clearnet. No platform, no deplatforming, no advertisers, no third-party trackers. The sender's IP address is stored with each thread and post for abuse tracing: see [COMPLIANCE.md](COMPLIANCE.md#ip-address-logging).
 
 A fusion of anonymous board culture and social mechanics. Built to be owned by nobody and everyone. Federated by design — no single instance can be silenced.
 

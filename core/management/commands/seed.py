@@ -408,7 +408,7 @@ class Command(BaseCommand):
             anon.save()
 
         # Create a handful of usernames for variety
-        usernames = ['anon', 'throwaway', 'lurker99', 'op_here', 'sage', 'based_user', 'newfag', 'oldfag']
+        usernames = ['anon', 'throwaway', 'lurker99', 'op_here', 'sage', 'based_user', 'newcomer', 'regular']
         users = [anon]
         for name in usernames[1:]:
             u, created = User.objects.get_or_create(username=name)
