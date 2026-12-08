@@ -134,6 +134,15 @@ FEDERATION_BASE_URL = config("FEDERATION_BASE_URL", default="http://localhost:80
 # Set in .env: FEDERATION_SOCKS_PROXY=socks5h://tor-proxy:9150 (peterdavehello/tor-socks-proxy default port)
 FEDERATION_SOCKS_PROXY = config("FEDERATION_SOCKS_PROXY", default="socks5h://tor-proxy:9150")
 
+# ── Didit age check (optional) ────────────────────────────────────────────────
+# Only needed if SiteSettings.require_age_verification is switched on. The
+# operator's own Didit account; the age limit is set in the Didit workflow.
+DIDIT_API_KEY = config("DIDIT_API_KEY", default="")
+DIDIT_WORKFLOW_ID = config("DIDIT_WORKFLOW_ID", default="")
+DIDIT_WEBHOOK_SECRET = config("DIDIT_WEBHOOK_SECRET", default="")
+# Public address of the web app, where Didit sends users back to.
+SITE_URL = (config("SITE_URL", default="") or FEDERATION_BASE_URL).rstrip("/")
+
 # ── mCaptcha (optional) ───────────────────────────────────────────────────────
 # Self-hosted proof-of-work captcha. Set both vars to enable.
 # Leave unset (or empty) to disable — honeypot protection still applies.

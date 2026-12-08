@@ -810,6 +810,12 @@ class SiteSettings(models.Model):
         default=True,
         help_text='Hide NSFW boards behind the age gate. Disable only where your '
                   'jurisdiction does not require age-gating of adult content.')
+    require_age_verification = models.BooleanField(
+        default=False,
+        help_text='Require a Didit age check before an account can post, react, join '
+                  'communities or use private messages. The age limit is whatever your '
+                  'Didit workflow enforces. Needs DIDIT_API_KEY, DIDIT_WORKFLOW_ID and '
+                  'DIDIT_WEBHOOK_SECRET in the environment. See COMPLIANCE.md.')
     publish_transparency_info = models.BooleanField(
         default=True,
         help_text='Expose a public transparency page (instance jurisdiction, '
@@ -838,6 +844,14 @@ class SiteSettings(models.Model):
                 'private_message_staff_access_reason':
                     'A reason is required to enable staff access to private messages.'
             })
+        if self.require_age_verification:
+            from .didit_client import is_configured
+            if not is_configured():
+                raise ValidationError({
+                    'require_age_verification':
+                        'Set DIDIT_API_KEY, DIDIT_WORKFLOW_ID and DIDIT_WEBHOOK_SECRET '
+                        'before switching this on.'
+                })
 
     def save(self, *args, **kwargs):
         """
@@ -861,6 +875,28 @@ class SiteSettings(models.Model):
     def delete(self, *args, **kwargs):
         """Prevent deletion — reset to defaults instead."""
         pass
+
+
+class AgeVerification(models.Model):
+    """
+    Whether a user has passed the Didit age check. Deliberately holds no age,
+    date of birth, image or document: that all stays with Didit.
+    """
+    class Status(models.TextChoices):
+        NOT_STARTED = 'not_started', 'Not started'
+        PENDING = 'pending', 'Pending'
+        APPROVED = 'approved', 'Approved'
+        DECLINED = 'declined', 'Declined'
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='age_verification')
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.NOT_STARTED)
+    session_id = models.CharField(max_length=255, blank=True, db_index=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'{self.user}: {self.get_status_display()}'
 
 
 class Report(models.Model):

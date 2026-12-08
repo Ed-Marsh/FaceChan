@@ -55,6 +55,7 @@ class SiteSettingsSerializer(serializers.ModelSerializer):
             'jurisdiction_mode', 'enable_content_reporting',
             'require_age_confirmation', 'minimum_age',
             'block_nsfw_without_age_gate', 'publish_transparency_info',
+            'require_age_verification',
             'moderation_contact',
             'mcaptcha_enabled', 'mcaptcha_url', 'mcaptcha_site_key',
         ]
