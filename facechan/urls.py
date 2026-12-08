@@ -3,7 +3,7 @@ from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
 from rest_framework.routers import DefaultRouter
-from core import views
+from core import age_views, views
 
 router = DefaultRouter()
 router.register('boards', views.BoardViewSet, basename='board')
@@ -30,6 +30,9 @@ urlpatterns = [
     path('api/me/', views.MyProfileView.as_view()),  # private profile
     path('api/me/password/', views.PasswordChangeView.as_view()),
     path('api/me/age-confirm/', views.AgeConfirmView.as_view()),
+    path('api/age-verification/status/', age_views.AgeVerificationStatusView.as_view()),
+    path('api/age-verification/start/', age_views.AgeVerificationStartView.as_view()),
+    path('api/age-verification/webhook/', age_views.AgeVerificationWebhookView.as_view()),
     path('api/me/avatar/', views.AvatarUploadView.as_view()),
     path('api/me/permissions/', views.MyPermissionsView.as_view()),
     path('api/me/watched/', views.WatchedThreadListView.as_view()),

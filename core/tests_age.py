@@ -6,9 +6,12 @@ import hashlib
 import hmac
 import json
 import time
+from datetime import timedelta
+from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from rest_framework.authtoken.models import Token
 
 from core import age_verification, didit_client
@@ -234,3 +237,153 @@ class EnforcementTests(TestCase):
             record.save()
             with self.subTest(state):
                 self.assertTrue(self.blocked(self.call('post', '/api/threads/')))
+
+
+@override_settings(**DIDIT)
+class EndpointTests(TestCase):
+    START = '/api/age-verification/start/'
+    STATUS = '/api/age-verification/status/'
+    WEBHOOK = '/api/age-verification/webhook/'
+
+    def setUp(self):
+        turn_restriction_on()
+        self.user = User.objects.create_user(username='sam', password='password123')
+        self.client.defaults['HTTP_AUTHORIZATION'] = f'Token {Token.objects.create(user=self.user).key}'
+
+    def record(self, **fields):
+        return AgeVerification.objects.create(user=self.user, **fields)
+
+    def age(self, record, minutes):
+        AgeVerification.objects.filter(pk=record.pk).update(
+            updated_at=timezone.now() - timedelta(minutes=minutes))
+
+    def webhook(self, payload, signature=None):
+        body = json.dumps(payload)
+        canonical = json.dumps(payload, sort_keys=True, separators=(',', ':'))
+        return self.client.post(self.WEBHOOK, data=body, content_type='application/json',
+                                HTTP_X_SIGNATURE_V2=signature or sign(canonical),
+                                HTTP_X_TIMESTAMP=str(int(time.time())))
+
+    def test_status_for_a_new_account(self):
+        self.assertEqual(self.client.get(self.STATUS).json(), {'required': True, 'status': 'not_started'})
+
+    def test_status_and_start_need_a_signed_in_user(self):
+        del self.client.defaults['HTTP_AUTHORIZATION']
+        self.assertEqual(self.client.get(self.STATUS).status_code, 401)
+        self.assertEqual(self.client.post(self.START).status_code, 401)
+
+    @patch('core.didit_client.create_session', return_value=('s1', 'https://verify.didit.me/s1'))
+    def test_start_creates_a_session(self, create_session):
+        response = self.client.post(self.START)
+        self.assertEqual(response.json(), {'verification_url': 'https://verify.didit.me/s1'})
+        create_session.assert_called_once_with(self.user.pk, 'https://chan.example/verify-age')
+        record = AgeVerification.objects.get(user=self.user)
+        self.assertEqual((record.status, record.session_id), ('pending', 's1'))
+
+    @patch('core.didit_client.create_session')
+    def test_start_does_nothing_once_decided(self, create_session):
+        record = self.record()
+        for state in ('approved', 'declined'):
+            record.status = state
+            record.save()
+            self.assertEqual(self.client.post(self.START).json(), {'status': state})
+        create_session.assert_not_called()
+
+    @patch('core.didit_client.create_session')
+    def test_start_is_not_offered_while_switched_off(self, create_session):
+        site = SiteSettings.get()
+        site.require_age_verification = False
+        site.save()
+        self.assertEqual(self.client.post(self.START).status_code, 404)
+        create_session.assert_not_called()
+
+    @patch('core.didit_client.create_session', side_effect=didit_client.DiditError('down'))
+    def test_start_reports_when_didit_is_unreachable(self, create_session):
+        response = self.client.post(self.START)
+        self.assertEqual(response.status_code, 503)
+        self.assertIn('error', response.json())
+        self.assertFalse(AgeVerification.objects.filter(status='pending').exists())
+
+    @override_settings(DIDIT_API_KEY='')
+    def test_start_reports_when_didit_is_not_configured(self):
+        self.assertEqual(self.client.post(self.START).status_code, 503)
+
+    @patch('core.didit_client.get_decision', return_value={'status': 'Approved'})
+    def test_a_stale_pending_record_is_rechecked(self, get_decision):
+        record = self.record(status='pending', session_id='s1')
+        self.assertEqual(self.client.get(self.STATUS).json()['status'], 'pending')
+        get_decision.assert_not_called()
+        self.age(record, 3)
+        self.assertEqual(self.client.get(self.STATUS).json(), {'required': False, 'status': 'approved'})
+        get_decision.assert_called_once_with('s1')
+
+    @patch('core.didit_client.get_decision', return_value={'status': 'In Progress'})
+    def test_rechecks_are_at_most_once_every_two_minutes(self, get_decision):
+        self.age(self.record(status='pending', session_id='s1'), 3)
+        self.client.get(self.STATUS)
+        self.client.get(self.STATUS)
+        get_decision.assert_called_once()
+
+    @patch('core.didit_client.get_decision', side_effect=didit_client.DiditError('down'))
+    def test_a_failed_recheck_leaves_the_record_pending(self, get_decision):
+        self.age(self.record(status='pending', session_id='s1'), 3)
+        response = self.client.get(self.STATUS)
+        self.assertEqual((response.status_code, response.json()['status']), (200, 'pending'))
+
+    def test_signed_webhook_updates_the_record_without_a_login(self):
+        self.record(status='pending', session_id='s1')
+        del self.client.defaults['HTTP_AUTHORIZATION']
+        response = self.webhook({'session_id': 's1', 'status': 'Approved'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(AgeVerification.objects.get(user=self.user).status, 'approved')
+
+    def test_badly_signed_webhook_changes_nothing(self):
+        self.record(status='pending', session_id='s1')
+        response = self.webhook({'session_id': 's1', 'status': 'Approved'}, signature='0' * 64)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(AgeVerification.objects.get(user=self.user).status, 'pending')
+
+    def test_webhook_for_no_known_session_changes_nothing(self):
+        self.record()  # blank session_id must never be matched
+        for payload in ({'status': 'Approved'}, {'session_id': '', 'status': 'Approved'},
+                        {'session_id': 'nope', 'status': 'Approved'}, {'session_id': ['x'], 'status': 'Approved'}):
+            with self.subTest(payload=payload):
+                self.assertEqual(self.webhook(payload).status_code, 200)
+        self.assertEqual(AgeVerification.objects.get(user=self.user).status, 'not_started')
+
+    def test_unreadable_webhook_is_rejected(self):
+        for body in ('not json', '[1, 2]', ''):
+            with self.subTest(body=body):
+                response = self.client.post(self.WEBHOOK, data=body, content_type='application/json')
+                self.assertEqual(response.status_code, 400)
+
+
+@override_settings(**DIDIT)
+class AdminTests(TestCase):
+    CHANGELIST = '/admin/core/ageverification/'
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser(username='boss', password='password123'))
+        user = User.objects.create_user(username='sam', password='password123')
+        self.record = AgeVerification.objects.create(user=user, status='declined', session_id='s1')
+
+    def run_action(self, action):
+        # The manifest static storage needs collectstatic to render admin pages.
+        return self.client.post(self.CHANGELIST, {'action': action, '_selected_action': [self.record.pk]})
+
+    def test_approve_action(self):
+        self.run_action('approve')
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.status, 'approved')
+        self.assertIsNotNone(self.record.verified_at)
+
+    def test_reset_action_allows_another_try(self):
+        self.run_action('reset')
+        self.record.refresh_from_db()
+        self.assertEqual((self.record.status, self.record.session_id), ('not_started', ''))
+
+    def test_switch_is_on_the_site_settings_page(self):
+        from django.contrib import admin
+        fields = [field for _, options in admin.site._registry[SiteSettings].fieldsets
+                  for field in options['fields']]
+        self.assertIn('require_age_verification', fields)

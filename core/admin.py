@@ -2,7 +2,8 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.utils.html import format_html
 from django.urls import reverse
-from .models import User, Board, Community, Membership, Thread, Post, Reaction, FeedItem, SiteSettings, Report, Role, DisplayNameChangeLog, ActivityTier, CommunityInvite, WordFilter, SitePage
+from django.utils import timezone
+from .models import AgeVerification, User, Board, Community, Membership, Thread, Post, Reaction, FeedItem, SiteSettings, Report, Role, DisplayNameChangeLog, ActivityTier, CommunityInvite, WordFilter, SitePage
 
 
 @admin.register(Role)
@@ -409,11 +410,13 @@ class SiteSettingsAdmin(admin.ModelAdmin):
                 'Jurisdictional safety controls. These ship ON by default — the '
                 'safest posture. You are solely responsible for determining and '
                 'meeting your own legal obligations. See COMPLIANCE.md. '
+                'The exception is the Didit age check, which is OFF until you '
+                'configure your own Didit account. '
                 'CSAM detection/reporting is a permanent floor and is not listed here.'
             ),
             'fields': (
                 'jurisdiction_mode', 'enable_content_reporting',
-                'require_age_confirmation', 'minimum_age',
+                'require_age_confirmation', 'minimum_age', 'require_age_verification',
                 'block_nsfw_without_age_gate', 'publish_transparency_info',
                 'moderation_contact',
             ),
@@ -440,6 +443,34 @@ class SiteSettingsAdmin(admin.ModelAdmin):
         """Skip the list view and go straight to the settings page."""
         settings_obj = SiteSettings.get()
         return self.change_view(request, str(settings_obj.pk), extra_context=extra_context)
+
+
+@admin.register(AgeVerification)
+class AgeVerificationAdmin(admin.ModelAdmin):
+    """
+    Didit age-check results. Earlier approvals do not expire: after tightening
+    your Didit workflow, select all and reset to make everyone verify again.
+    """
+    list_display = ['user', 'status', 'verified_at', 'updated_at']
+    list_filter = ['status']
+    search_fields = ['user__username']
+    readonly_fields = ['user', 'status', 'session_id', 'verified_at', 'created_at', 'updated_at']
+    actions = ['approve', 'reset']
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.action(description='Approve selected', permissions=['change'])
+    def approve(self, request, queryset):
+        now = timezone.now()
+        count = queryset.update(status=AgeVerification.Status.APPROVED, verified_at=now, updated_at=now)
+        self.message_user(request, f'Approved {count}.')
+
+    @admin.action(description='Reset selected (must verify again)', permissions=['change'])
+    def reset(self, request, queryset):
+        count = queryset.update(status=AgeVerification.Status.NOT_STARTED, session_id='',
+                                verified_at=None, updated_at=timezone.now())
+        self.message_user(request, f'Reset {count}.')
 
 
 @admin.register(ActivityTier)
