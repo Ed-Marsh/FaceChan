@@ -21,7 +21,7 @@ export default function SiteFooter() {
           <Link to="/transparency" className="muted">Transparency</Link>
         )}
       </div>
-      <span className="muted site-footer-copy">{site_name} · MIT licensed · No ads · No tracking</span>
+      <span className="muted site-footer-copy">{site_name} · MIT licensed · No ads · No third-party trackers</span>
     </footer>
   )
 }
