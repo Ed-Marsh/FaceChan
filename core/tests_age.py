@@ -54,6 +54,14 @@ class SettingsTests(TestCase):
                     site.full_clean()
                 self.assertIn('require_age_verification', caught.exception.message_dict)
 
+    @override_settings(SITE_URL='')
+    def test_cannot_be_switched_on_without_an_address_to_return_to(self):
+        site = SiteSettings.get()
+        site.require_age_verification = True
+        with self.assertRaises(ValidationError) as caught:
+            site.full_clean()
+        self.assertIn('SITE_URL', str(caught.exception))
+
     def test_public_site_settings_include_the_switch(self):
         response = self.client.get('/api/site-settings/')
         self.assertIs(response.json()['require_age_verification'], False)

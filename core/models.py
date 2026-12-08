@@ -852,6 +852,13 @@ class SiteSettings(models.Model):
                         'Set DIDIT_API_KEY, DIDIT_WORKFLOW_ID and DIDIT_WEBHOOK_SECRET '
                         'before switching this on.'
                 })
+            from django.conf import settings
+            if not settings.SITE_URL:
+                raise ValidationError({
+                    'require_age_verification':
+                        'Set SITE_URL (or FEDERATION_BASE_URL) to the public address of this '
+                        'site so Didit can send users back.'
+                })
 
     def save(self, *args, **kwargs):
         """

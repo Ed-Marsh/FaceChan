@@ -137,6 +137,8 @@ self-declared and do not satisfy a rule that demands real age assurance.
 - Approvals do not expire. If you tighten your workflow, select all there and
   reset.
 - Remote (federated) authors are not checked.
+- If Didit cannot reach your webhook (an onion or local instance), FaceChan asks
+  Didit for the result instead, so it can take a couple of minutes to appear.
 
 **Privacy**
 
