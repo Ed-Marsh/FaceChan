@@ -394,7 +394,7 @@ class BoardOutboxView(View):
             # Return the collection stub
             count = Thread.objects.filter(
                 board=board, is_hidden=False, is_quarantined=False
-            ).count()
+            ).exclude(community__is_private=True).count()
             return ap_response({
                 '@context': 'https://www.w3.org/ns/activitystreams',
                 'id': outbox_url,
@@ -412,7 +412,7 @@ class BoardOutboxView(View):
         offset = (page - 1) * self.PAGE_SIZE
         threads = Thread.objects.filter(
             board=board, is_hidden=False, is_quarantined=False
-        ).select_related('author').order_by('-created_at')[offset:offset + self.PAGE_SIZE]
+        ).exclude(community__is_private=True).select_related('author').order_by('-created_at')[offset:offset + self.PAGE_SIZE]
 
         items = []
         for thread in threads:

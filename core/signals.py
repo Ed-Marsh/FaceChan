@@ -109,6 +109,35 @@ def on_thread_created(sender, instance, created, **kwargs):
     # own local Thread row rather than preserving the original.
 
 
+@receiver(pre_delete, sender='core.Community')
+def on_community_delete(sender, instance, **kwargs):
+    """
+    Thread.community is SET_NULL, which would move a private community's threads
+    onto the public board. Delete them, however the community is being removed.
+    A thread holding quarantined content is kept, since that must survive for an
+    admin to decide on: it is quarantined and also hidden, so that restoring it
+    does not publish it.
+    """
+    if not instance.is_private:
+        return
+
+    from .models import Thread
+
+    for thread in Thread.objects.filter(community=instance):
+        if not (thread.is_quarantined or thread.posts.filter(is_quarantined=True).exists()):
+            thread.delete()
+            continue
+        reason = 'Private community deleted. Restoring leaves it hidden; unhiding publishes it.'
+        Thread.objects.filter(pk=thread.pk).update(
+            is_quarantined=True,
+            quarantined_at=thread.quarantined_at or timezone.now(),
+            quarantine_reason=thread.quarantine_reason or reason,
+            is_hidden=True,
+            hidden_at=thread.hidden_at or timezone.now(),
+            hidden_reason=thread.hidden_reason or reason,
+        )
+
+
 @receiver(pre_delete, sender='core.Thread')
 def on_thread_delete(sender, instance, **kwargs):
     _delete_thread_images(instance)
