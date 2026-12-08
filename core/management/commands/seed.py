@@ -366,6 +366,11 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('--threads', type=int, default=25)
         parser.add_argument('--max-replies', type=int, default=40)
+        parser.add_argument(
+            '--sample-password',
+            help='Let the sample accounts log in with this password. '
+                 'Without it they cannot log in. Never use on a public instance.',
+        )
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -402,18 +407,20 @@ class Command(BaseCommand):
 
         # Seed user
         anon, _ = User.objects.get_or_create(username='anon', defaults={'post_count': 0})
+        # set_password(None) leaves the account with no usable password
+        sample_password = options.get('sample_password')
         if _:
-            anon.set_password('anon1234')
+            anon.set_password(sample_password)
             anon.display_name = 'anon'
             anon.save()
 
         # Create a handful of usernames for variety
-        usernames = ['anon', 'throwaway', 'lurker99', 'op_here', 'sage', 'based_user', 'newfag', 'oldfag']
+        usernames = ['anon', 'throwaway', 'lurker99', 'op_here', 'sage', 'based_user', 'newcomer', 'regular']
         users = [anon]
         for name in usernames[1:]:
             u, created = User.objects.get_or_create(username=name)
             if created:
-                u.set_password('password')
+                u.set_password(sample_password)
                 u.display_name = name
                 u.save()
             users.append(u)

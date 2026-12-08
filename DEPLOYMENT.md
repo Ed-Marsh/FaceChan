@@ -391,6 +391,10 @@ sudo docker-compose -f docker-compose.prod.yml -p <project> exec web python mana
 
 This creates 11 default boards (tech, cooking, gaming, music, diy, fitness, film, outdoors, animals, current, random) and populates each with 25 threads and realistic reply counts. Safe to run on a fresh instance — it skips thread seeding if threads already exist, so it won't duplicate content on restart.
 
+The sample accounts it creates (`anon`, `sage` and the rest) have no password, so nobody can log in as them. For local testing only, `--sample-password <password>` lets them log in.
+
+If you seeded an instance before this change, those accounts still have passwords that are published in this repository. Change or delete them under **Users** in `/admin/`.
+
 Optional flags:
 
 ```bash
