@@ -155,6 +155,11 @@ def can_access_private_thread(user, thread):
         return True
     if not user or not user.is_authenticated:
         return False
+    # Private messages are also readable via the thread-posts endpoint, so the
+    # age restriction has to apply here as well as at /api/conversations/.
+    from .age_verification import is_restricted
+    if is_restricted(user):
+        return False
     if thread.participants.filter(pk=user.pk).exists():
         return True
     from .models import SiteSettings
