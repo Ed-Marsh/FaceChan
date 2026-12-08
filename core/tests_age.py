@@ -196,10 +196,6 @@ class EnforcementTests(TestCase):
             with self.subTest(path=path, method=method):
                 self.assertTrue(self.blocked(self.call(method, path)))
 
-    def test_format_suffix_urls_are_closed_too(self):
-        turn_restriction_on()
-        self.assertTrue(self.blocked(self.call('get', '/api/conversations.json')))
-
     def test_private_messages_cannot_be_read_through_the_thread_endpoint(self):
         turn_restriction_on()
         response = self.call('get', f'/api/threads/{self.dm.pk}/posts/')

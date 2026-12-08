@@ -76,6 +76,24 @@ def _create_report(request, *, thread=None, post=None):
     return Response(ReportSerializer(report).data, status=201)
 
 
+def _toggle_reaction(request, **target):
+    """
+    Add, change or remove the user's reaction on one thread or post. The emoji
+    is checked first: model choices are not enforced on create(), and a bad
+    value must not cost the user the reaction they already have.
+    """
+    emoji = request.data.get('emoji')
+    if emoji not in [choice for choice, _ in Reaction.EMOJI_CHOICES]:
+        return Response({'error': 'Unknown reaction.'}, status=400)
+    existing = Reaction.objects.filter(user=request.user, **target)
+    if existing.filter(emoji=emoji).exists():
+        existing.delete()
+        return Response({'action': 'removed'})
+    existing.delete()
+    Reaction.objects.create(user=request.user, emoji=emoji, **target)
+    return Response({'action': 'added'})
+
+
 def _check_daily_limit(user, queryset, limit, label):
     """
     Raise Throttled if the user has hit their limit within a rolling 24-hour
@@ -924,15 +942,7 @@ class ThreadViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated])
     def react(self, request, pk=None):
-        thread = self.get_object()
-        emoji = request.data.get('emoji')
-        existing = Reaction.objects.filter(user=request.user, thread=thread)
-        if existing.filter(emoji=emoji).exists():
-            existing.delete()
-            return Response({'action': 'removed'})
-        existing.delete()
-        Reaction.objects.create(user=request.user, thread=thread, emoji=emoji)
-        return Response({'action': 'added'})
+        return _toggle_reaction(request, thread=self.get_object())
 
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated])
     def report(self, request, pk=None):
@@ -1257,15 +1267,7 @@ class PostViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated])
     def react(self, request, thread_pk=None, pk=None):
-        post = self.get_object()
-        emoji = request.data.get('emoji')
-        existing = Reaction.objects.filter(user=request.user, post=post)
-        if existing.filter(emoji=emoji).exists():
-            existing.delete()
-            return Response({'action': 'removed'})
-        existing.delete()
-        Reaction.objects.create(user=request.user, post=post, emoji=emoji)
-        return Response({'action': 'added'})
+        return _toggle_reaction(request, post=self.get_object())
 
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated])
     def report(self, request, thread_pk=None, pk=None):

@@ -6,6 +6,9 @@ from rest_framework.routers import DefaultRouter
 from core import age_views, views
 
 router = DefaultRouter()
+# No /api/things.json variants: the hand-written handlers don't take the
+# `format` argument those routes pass, so they were server errors.
+router.include_format_suffixes = False
 router.register('boards', views.BoardViewSet, basename='board')
 router.register('communities', views.CommunityViewSet, basename='community')
 router.register('threads', views.ThreadViewSet, basename='thread')

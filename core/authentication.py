@@ -19,9 +19,8 @@ from rest_framework.permissions import SAFE_METHODS
 
 from .age_verification import is_restricted
 
-# Private messages are closed to unverified accounts, reading included. No
-# trailing slash, so format-suffix URLs (/api/conversations.json) match too.
-_CLOSED_PREFIX = '/api/conversations'
+# Private messages are closed to unverified accounts, reading included.
+_CLOSED_PREFIX = '/api/conversations/'
 
 # Writes that stay open: signing in, verifying, safety and account upkeep.
 # DELETE is also always allowed.
